@@ -1,0 +1,32 @@
+<header class="form-heading">
+  <span class="eyebrow">CONNEXION</span>
+  <h2>Bienvenue</h2>
+  <p>Connectez-vous pour accéder à votre espace Achat · Vente · Stock.</p>
+</header>
+
+<form class="form-grid" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <div class="field-group">
+    <label for="login-email">Email ou identifiant</label>
+    <div class="input-wrap">
+      <i class="pi pi-envelope" aria-hidden="true"></i>
+      <input pInputText id="login-email" type="text" formControlName="email" autocomplete="username" placeholder="nom@entreprise.mg" />
+    </div>
+    @if (form.controls.email.touched && form.controls.email.invalid) {
+      <small class="field-error">L'identifiant est requis.</small>
+    }
+  </div>
+
+  <div class="field-group">
+    <label for="login-password">Mot de passe</label>
+    <div class="input-wrap">
+      <i class="pi pi-lock" aria-hidden="true"></i>
+      <p-password inputId="login-password" formControlName="password" [toggleMask]="true" [feedback]="false"
+        autocomplete="current-password" placeholder="Votre mot de passe" styleClass="password-field" />
+    </div>
+    @if (form.controls.password.touched && form.controls.password.invalid) {
+      <small class="field-error">Le mot de passe est requis.</small>
+    }
+  </div>
+
+  <button pButton type="submit" class="submit-button" [loading]="submitting()" label="Se connecter"></button>
+</form>

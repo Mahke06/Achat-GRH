@@ -1,0 +1,64 @@
+<section class="module-page" aria-labelledby="stock-title">
+  <header class="page-heading">
+    <div>
+      <span class="eyebrow">MODULE</span>
+      <h1 id="stock-title">Stock<span>.</span></h1>
+      <p class="intro">Consultez le stock disponible et en quarantaine, suivez les mouvements et préparez un inventaire physique.</p>
+    </div>
+    <button pButton type="button" icon="pi pi-refresh" label="Actualiser" class="p-button-text" (click)="load()"></button>
+  </header>
+
+  <section class="panel">
+    <div class="panel-heading"><span class="eyebrow">ARTICLES</span><h2>État du stock</h2></div>
+    @if (loading) { <p class="empty-state">Chargement…</p> }
+    @else if (rows.length === 0) { <p class="empty-state">Aucun article (ajouter des articles via la base de données).</p> }
+    @else {
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>SKU</th><th>Article</th><th>Unité</th><th>Disponible</th><th>Quarantaine</th><th>Surplus autorisé</th><th></th></tr></thead>
+          <tbody>
+            @for (a of rows; track a.id) {
+              <tr>
+                <td class="mono">{{ a.sku }}</td>
+                <td>{{ a.libelle }}</td>
+                <td>{{ a.unite }}</td>
+                <td><strong>{{ a.stock_disponible | number:'1.0-3' }}</strong></td>
+                <td>{{ a.stock_quarantaine | number:'1.0-3' }}</td>
+                <td>{{ a.surplus_reception_autorise ? 'Oui' : 'Non' }}</td>
+                <td>@if (a.stock_quarantaine > 0) { <button pButton type="button" class="p-button-text p-button-sm" label="Libérer" (click)="liberer(a)"></button> }</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+
+  <section class="panel">
+    <div class="panel-heading"><span class="eyebrow">INVENTAIRE</span><h2>Comptage physique</h2></div>
+    @if (!inventoryRows.length) {
+      <button pButton type="button" label="Préparer le comptage" icon="pi pi-list" (click)="demarrerInventaire()" [disabled]="!rows.length"></button>
+    } @else {
+      <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Article</th><th>Théorique</th><th>Compté</th><th>Quarantaine</th></tr></thead><tbody>
+        @for (line of inventoryRows; track line.articleId; let i = $index) {
+          <tr><td>{{ rows[i]?.libelle }}</td><td>{{ (rows[i]?.stock_disponible || 0) + (rows[i]?.stock_quarantaine || 0) | number:'1.0-3' }}</td><td><input type="number" min="0" step="0.001" [(ngModel)]="line.stockCompte" /></td><td><input type="checkbox" [(ngModel)]="line.mettreEnQuarantaine" /></td></tr>
+        }
+      </tbody></table></div>
+      @if (inventoryId === null) { <button pButton type="button" label="Enregistrer le brouillon" icon="pi pi-save" (click)="enregistrerInventaire()" [loading]="busy"></button> }
+      @else { <p class="muted-note">Inventaire préparé. L’approbation applique les écarts au stock.</p><button pButton type="button" label="Approuver et appliquer" icon="pi pi-check" (click)="approuverInventaire()" [loading]="busy"></button> }
+    }
+  </section>
+
+  <section class="panel">
+    <div class="panel-heading"><span class="eyebrow">TRAÇABILITÉ</span><h2>Mouvements récents</h2></div>
+    @if (!movements.length) { <p class="empty-state">Aucun mouvement enregistré.</p> }
+    @else { <div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Article</th><th>Type</th><th>Sens</th><th>Quantité</th><th>Origine</th><th>Auteur</th></tr></thead><tbody>
+      @for (m of movements; track m['id']) { <tr><td>{{ m['created_at'] }}</td><td>{{ m['article'] }}</td><td>{{ m['type_mouvement'] }}</td><td>{{ m['sens'] }}</td><td>{{ m['quantite'] }}</td><td>{{ m['document_type'] }} #{{ m['document_id'] }}</td><td>{{ m['auteur'] || '—' }}</td></tr> }
+    </tbody></table></div> }
+  </section>
+
+  <div class="note-card">
+    <i class="pi pi-info-circle" aria-hidden="true"></i>
+    <p><strong>Règle :</strong> seule une réception validée applique les quantités acceptées au stock. Une validation rejouée est bloquée grâce au marqueur <code>stock_applique</code>.</p>
+  </div>
+</section>

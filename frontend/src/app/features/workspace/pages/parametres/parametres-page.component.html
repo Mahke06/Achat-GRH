@@ -1,0 +1,44 @@
+<section class="module-page" aria-labelledby="param-title">
+  <header class="page-heading">
+    <div><span class="eyebrow">ADMINISTRATION</span><h1 id="param-title">Paramétrage<span>.</span></h1><p class="intro">Paramètres métier, utilisateurs/rôles et journal d'audit.</p></div>
+    <button pButton type="button" class="p-button-text" icon="pi pi-refresh" label="Actualiser" (click)="load()"></button>
+  </header>
+
+  <section class="panel">
+    <div class="panel-heading"><span class="eyebrow">PARAMÈTRES SYSTÈME</span><h2>Règles configurables</h2></div>
+    @if (!params.length) { <p class="empty-state">Aucun paramètre (ou accès ADMIN requis).</p> }
+    @else {
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Clé</th><th>Valeur</th><th>Description</th><th></th></tr></thead><tbody>
+        @for (p of params; track p.cle) {
+          <tr>
+            <td class="mono">{{p.cle}}</td>
+            <td><input class="native-input" [(ngModel)]="p.valeur" /></td>
+            <td class="muted-note">{{p.description}}</td>
+            <td><button pButton type="button" class="p-button-sm p-button-text" label="Enregistrer" (click)="save(p)"></button></td>
+          </tr>
+        }
+      </tbody></table></div>
+    }
+  </section>
+
+  <section class="panel">
+    <div class="panel-heading"><span class="eyebrow">UTILISATEURS</span><h2>Comptes et rôles</h2></div>
+    @if (!users.length) { <p class="empty-state">Aucun utilisateur visible (accès ADMIN requis).</p> }
+    @else {
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Utilisateur</th><th>Email</th><th>Actif</th><th>Rôles</th></tr></thead><tbody>
+        @for (u of users; track u.id) { <tr><td>{{u.username}}</td><td>{{u.email}}</td><td>{{u.actif ? 'Oui':'Non'}}</td><td><span class="mono">{{u.roles}}</span></td></tr> }
+      </tbody></table></div>
+      <p class="muted-note">Rôles disponibles : @for (r of roles; track r.code) { <span class="mono">{{r.code}}</span>&nbsp; }</p>
+    }
+  </section>
+
+  <section class="panel">
+    <div class="panel-heading"><span class="eyebrow">AUDIT / TRAÇABILITÉ</span><h2>Journal des actions</h2></div>
+    @if (!audit.length) { <p class="empty-state">Aucun événement d'audit.</p> }
+    @else {
+      <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Document</th><th>Détails</th></tr></thead><tbody>
+        @for (a of audit; track a.id) { <tr><td>{{a.createdAt}}</td><td>{{a.username || '—'}}</td><td class="mono">{{a.action}}</td><td>{{a.documentType}} #{{a.documentId}}</td><td>{{a.details}}</td></tr> }
+      </tbody></table></div>
+    }
+  </section>
+</section>

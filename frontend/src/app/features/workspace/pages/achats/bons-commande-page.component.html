@@ -1,0 +1,147 @@
+<section class="module-page" aria-labelledby="bc-title">
+  <header class="page-heading">
+    <div>
+      <span class="eyebrow">ACHATS</span>
+      <h1 id="bc-title">Bons de commande<span>.</span></h1>
+      <p class="intro">Suivez les BC, enregistrez les réceptions (reçu/accepté/refusé/quarantaine) et saisissez les factures fournisseur (rapprochement 3 pièces).</p>
+    </div>
+    <button pButton type="button" icon="pi pi-refresh" label="Actualiser" class="p-button-text" (click)="load()"></button>
+  </header>
+
+  <section class="panel">
+    <div class="panel-heading"><span class="eyebrow">LISTE</span><h2>Bons de commande</h2></div>
+    @if (loading) { <p class="empty-state">Chargement…</p> }
+    @else if (rows.length === 0) { <p class="empty-state">Aucun bon de commande. Générez-en un depuis une proforma (DA).</p> }
+    @else {
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Numéro</th><th>Fournisseur</th><th>Date</th><th>Montant</th><th>Statut</th><th></th></tr></thead>
+          <tbody>
+            @for (bc of rows; track bc.id) {
+              <tr>
+                <td class="mono">{{ bc.numero }}</td>
+                <td>{{ bc.fournisseurNom }}</td>
+                <td>{{ bc.dateCommande | date:'dd/MM/yyyy' }}</td>
+                <td>{{ bc.montantTotal | number:'1.0-2' }} Ar</td>
+                <td><span class="status-pill badge-muted">{{ bc.statut }}</span></td>
+                <td class="actions-cell"><button pButton type="button" class="p-button-text p-button-sm" label="Ouvrir" (click)="open(bc)"></button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</section>
+
+<p-dialog header="Bon de commande" [(visible)]="dialog" [modal]="true" [style]="{ width: 'min(1100px, 96vw)' }">
+  @if (selected) {
+    <div class="detail-grid" style="margin-bottom:14px;">
+      <div><span class="detail-label">Numéro</span><strong class="mono">{{ selected.numero }}</strong></div>
+      <div><span class="detail-label">Montant</span><strong>{{ selected.montantTotal | number:'1.0-2' }} Ar</strong></div>
+      <div><span class="detail-label">DA origine</span><strong>#{{ selected.demandeAchatId || '—' }}</strong></div>
+      <div><span class="detail-label">Date</span><strong>{{ selected.dateCommande | date:'dd/MM/yyyy' }}</strong></div>
+    </div>
+
+    <h3 class="detail-subtitle">Lignes (suivi reliquat / facturé)</h3>
+    <div class="table-wrap">
+      <table class="data-table compact">
+        <thead><tr><th>Article</th><th>Commandé</th><th>Accepté</th><th>Reliquat</th><th>Facturé</th><th>PU</th></tr></thead>
+        <tbody>
+          @for (l of selected.lignes; track l.id) {
+            <tr>
+              <td>{{ l.articleLibelle }}</td><td>{{ l.quantiteCommandee | number:'1.0-3' }}</td>
+              <td>{{ l.quantiteAcceptee | number:'1.0-3' }}</td><td>{{ l.reliquat | number:'1.0-3' }}</td>
+              <td>{{ l.quantiteFacturee | number:'1.0-3' }}</td><td>{{ l.prixUnitaire | number:'1.0-2' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="content-grid" style="margin-top:18px;">
+      <section class="panel" style="padding:16px;">
+        <div class="panel-heading"><span class="eyebrow">RÉCEPTION (BR)</span><h2 style="font-size:18px;">Enregistrer une réception</h2></div>
+        <div class="form-row">
+          <div class="field"><label>N° BL fournisseur</label><input pInputText [(ngModel)]="bl" /></div>
+          <div class="field"><label>Commentaire</label><input pInputText [(ngModel)]="comment" /></div>
+        </div>
+        <div class="table-wrap" style="margin-top:10px;">
+          <table class="data-table compact">
+            <thead><tr><th>Article</th><th>Reçue</th><th>Acceptée</th><th>Refusée</th><th>Quarantaine</th></tr></thead>
+            <tbody>
+              @for (l of receptionLines; track l.ligneBonCommandeId) {
+                <tr>
+                  <td>{{ l.articleLibelle }} <small class="muted-note">(reliquat {{l.reliquat}})</small></td>
+                  <td><input pInputText type="number" [(ngModel)]="l.quantiteRecue" style="width:90px" /></td>
+                  <td><input pInputText type="number" [(ngModel)]="l.quantiteAcceptee" style="width:90px" /></td>
+                  <td><input pInputText type="number" [(ngModel)]="l.quantiteRefusee" style="width:90px" /></td>
+                  <td><input pInputText type="number" [(ngModel)]="l.quantiteEnQuarantaine" style="width:90px" /></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (canReceive()) {
+          <div class="form-actions" style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button pButton type="button" label="Créer la réception (brouillon)" (click)="submitReception()" [loading]="saving"></button>
+            <button pButton type="button" class="p-button-outlined" label="Créer un avenant BC" (click)="creerAvenant()"></button>
+          </div>
+        }
+
+        <h3 class="detail-subtitle">Réceptions</h3>
+        @for (r of receptions; track r.id) {
+          <div class="line-row" style="grid-template-columns: 1fr auto auto auto auto; margin-bottom:8px; gap:8px; align-items:center;">
+            <div><strong class="mono">{{ r.numero }}</strong> <span class="status-pill badge-muted" style="margin-left:8px;">{{ r.statut }}</span></div>
+            <div class="muted-note">{{ r.stockApplique ? 'Stock appliqué' : 'Stock non appliqué' }}</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              @if (!r.stockApplique && canReceive()) { <button pButton type="button" class="p-button-sm" label="Valider (appliquer stock)" (click)="validerReception(r)" [loading]="saving"></button> }
+              <button pButton type="button" class="p-button-sm p-button-outlined" label="Bon de retour" (click)="bonRetour(r)"></button>
+              <button pButton type="button" class="p-button-sm p-button-text" label="Réclamation" (click)="reclamer(r)"></button>
+            </div>
+          </div>
+        } @empty { <p class="empty-state">Aucune réception.</p> }
+      </section>
+
+      <section class="panel" style="padding:16px;">
+        <div class="panel-heading"><span class="eyebrow">FACTURE FOURNISSEUR</span><h2 style="font-size:18px;">Saisir une facture</h2></div>
+        <div class="form-row">
+          <div class="field"><label>N° facture</label><input pInputText [(ngModel)]="numeroFacture" /></div>
+          <div class="field"><label>Date</label><input pInputText type="date" [(ngModel)]="dateFacture" /></div>
+        </div>
+        <div class="table-wrap" style="margin-top:10px;">
+          <table class="data-table compact">
+            <thead><tr><th>Article</th><th>Qté facturée</th><th>PU</th></tr></thead>
+            <tbody>
+              @for (l of factureLines; track l.ligneBonCommandeId) {
+                <tr>
+                  <td>{{ l.articleLibelle }}</td>
+                  <td><input pInputText type="number" [(ngModel)]="l.quantiteFacturee" style="width:100px" /></td>
+                  <td><input pInputText type="number" [(ngModel)]="l.prixUnitaire" style="width:110px" /></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (canManageFinance()) { <div class="form-actions"><button pButton type="button" label="Enregistrer la facture" (click)="submitFacture()" [loading]="saving"></button></div> }
+        <p class="muted-note" style="margin-top:8px;">Contrôle 3 pièces : quantité facturée ≤ acceptée et prix = prix BC (sinon facture bloquée).</p>
+
+        <h3 class="detail-subtitle">Factures</h3>
+        @for (f of factures; track f.id) {
+          <div class="line-row" style="grid-template-columns: 1fr auto auto auto auto; margin-bottom:8px; gap:8px; align-items:center;">
+            <div>
+              <strong class="mono">{{ f.numeroFacture }}</strong> — {{ f.montantTotal | number:'1.0-2' }} Ar
+              <span class="muted-note"> (payé: {{ f['dejaPaye'] | number:'1.0-2' }}, reste: {{ f['resteAPayer'] | number:'1.0-2' }})</span>
+            </div>
+            <div><span class="status-pill" [class]="f.statut === 'BLOQUEE' ? 'badge-danger' : (f.statut === 'PAYEE' ? 'badge-success' : 'badge-warn')">{{ f.statut }}</span></div>
+            <div>
+              @if (f.statut === 'BLOQUEE' && canManageFinance()) { <button pButton type="button" class="p-button-sm p-button-outlined" label="Autoriser exception" (click)="resoudreLitige(f)" [loading]="saving"></button> }
+              @if (f.statut !== 'BLOQUEE' && f.statut !== 'PAYEE' && canManageFinance()) { <button pButton type="button" class="p-button-sm p-button-outlined" label="Payer" (click)="payer(f)"></button> }
+            </div>
+            @if (f.motifBlocage) { <div class="muted-note" style="grid-column:1/-1; color:#a44a3f;">{{ f.motifBlocage }}</div> }
+          </div>
+        } @empty { <p class="empty-state">Aucune facture.</p> }
+      </section>
+    </div>
+  }
+</p-dialog>

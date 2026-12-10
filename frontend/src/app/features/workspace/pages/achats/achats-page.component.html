@@ -1,0 +1,264 @@
+<section class="module-page" aria-labelledby="achats-title">
+  <header class="page-heading">
+    <div>
+      <span class="eyebrow">MODULE</span>
+      <h1 id="achats-title">Demandes d'achat<span>.</span></h1>
+      <p class="intro">Saisissez un besoin, soumettez-le pour validation, puis suivez son statut. Le circuit complet (proformas, BC, réception, facture) se branche sur cette base.</p>
+    </div>
+    <span class="status-badge"><i class="pi pi-shopping-cart" aria-hidden="true"></i> DA</span>
+  </header>
+
+  @if (validationQueue.length) {
+    <section class="panel">
+      <div class="panel-heading"><span class="eyebrow">VALIDATIONS</span><h2>À valider pour mon rôle</h2></div>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Demande</th><th>Priorité</th><th>Montant</th><th>Statut</th><th></th></tr></thead><tbody>
+        @for (d of validationQueue; track d.id) { <tr><td class="mono">{{ d.numero }}</td><td>{{ d.priorite }}</td><td>{{ d.montantEstime | number:'1.0-2' }} Ar</td><td>{{ d.statutLibelle }}</td><td class="actions-cell"><button pButton type="button" class="p-button-text p-button-sm" label="Examiner" (click)="openDetail(d.id)"></button></td></tr> }
+      </tbody></table></div>
+    </section>
+  }
+
+  <div class="content-grid">
+    <section class="panel">
+      <div class="panel-heading">
+        <span class="eyebrow">NOUVELLE DEMANDE</span>
+        <h2>Créer une demande d'achat</h2>
+      </div>
+
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="da-form">
+        <div class="form-row">
+          <div class="field">
+            <label for="departementId">Département / service</label>
+            <select id="departementId" class="native-select" formControlName="departementId">
+              <option [ngValue]="null">— Choisir —</option>
+              @for (d of departements; track d.id) { <option [ngValue]="d.id">{{ d.nom }}</option> }
+            </select>
+          </div>
+          <div class="field">
+            <label for="dateSouhaitee">Date souhaitée</label>
+            <input pInputText id="dateSouhaitee" type="date" formControlName="dateSouhaitee" />
+          </div>
+          <div class="field">
+            <label for="centreCout">Centre de coût</label>
+            <input pInputText id="centreCout" type="text" formControlName="centreCout" placeholder="Ex: DSI, PROD" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="priorite">Priorité</label>
+            <select id="priorite" class="native-select" formControlName="priorite">
+              <option value="URGENTE">Urgente</option>
+              <option value="NORMALE">Normale</option>
+              <option value="BASSE">Basse</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="typeBesoin">Type de besoin</label>
+            <select id="typeBesoin" class="native-select" formControlName="typeBesoin">
+              <option value="HORS_MP">Hors matière première</option>
+              <option value="MP">Matière première</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="justification">Justification / raison du besoin *</label>
+          <textarea id="justification" class="native-textarea" rows="3" formControlName="justification" placeholder="Pourquoi ce besoin ?"></textarea>
+          @if (form.controls.justification.touched && form.controls.justification.invalid) {
+            <small class="field-error">La justification est requise.</small>
+          }
+        </div>
+
+        <div class="lines-block" formArrayName="lignes">
+          <div class="lines-head">
+            <span class="eyebrow">LIGNES</span>
+            <button pButton type="button" class="p-button-text p-button-sm" icon="pi pi-plus" label="Ajouter une ligne" (click)="addLigne()"></button>
+          </div>
+
+          @for (line of lignes.controls; track $index; let i = $index) {
+            <div class="line-row" [formGroupName]="i">
+              <div class="field field-article">
+                <label>Article *</label>
+                <select class="native-select" formControlName="articleId">
+                  <option [ngValue]="null">— Choisir —</option>
+                  @for (a of articles; track a.id) {
+                    <option [ngValue]="a.id">{{ a.sku }} — {{ a.libelle }} ({{ a.unite }})</option>
+                  }
+                </select>
+              </div>
+              <div class="field field-small">
+                <label>Qté *</label>
+                <input pInputText type="number" min="0.001" step="0.001" formControlName="quantite" />
+              </div>
+              <div class="field field-small">
+                <label>Prix estimé</label>
+                <input pInputText type="number" min="0" step="0.01" formControlName="prixEstime" />
+              </div>
+              <div class="field field-motif">
+                <label>Motif ligne</label>
+                <input pInputText type="text" formControlName="motif" placeholder="Optionnel" />
+              </div>
+              <button pButton type="button" icon="pi pi-trash" class="p-button-text p-button-danger line-remove" (click)="removeLigne(i)" [disabled]="lignes.length === 1" aria-label="Supprimer la ligne"></button>
+            </div>
+          }
+        </div>
+
+        <div class="form-actions">
+          <button pButton type="submit" label="Enregistrer en brouillon" icon="pi pi-save" [loading]="submitting"></button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading row-between">
+        <div>
+          <span class="eyebrow">MES DEMANDES</span>
+          <h2>Historique</h2>
+        </div>
+        <button pButton type="button" class="p-button-text p-button-sm" icon="pi pi-refresh" label="Actualiser" (click)="loadDemandes()"></button>
+      </div>
+
+      @if (loading) {
+        <p class="empty-state">Chargement…</p>
+      } @else if (demandes.length === 0) {
+        <p class="empty-state">Aucune demande pour le moment.</p>
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Numéro</th>
+                <th>Date souhaitée</th>
+                <th>Priorité</th>
+                <th>Montant estimé</th>
+                <th>Statut</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (d of demandes; track d.id) {
+                <tr>
+                  <td class="mono">{{ d.numero }}</td>
+                  <td>{{ d.dateSouhaitee ? (d.dateSouhaitee | date:'dd/MM/yyyy') : '—' }}</td>
+                  <td>{{ d.priorite }}</td>
+                  <td>{{ d.montantEstime | number:'1.0-2' }} Ar</td>
+                  <td><span [class]="'status-pill ' + statusClass(d.statut)">{{ d.statutLibelle }}</span></td>
+                  <td class="actions-cell">
+                    <button pButton type="button" class="p-button-text p-button-sm" label="Voir" (click)="openDetail(d.id)"></button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  </div>
+</section>
+
+<p-dialog header="Détail de la demande" [(visible)]="detailVisible" [modal]="true" [style]="{ width: 'min(760px, 94vw)' }">
+  @if (selected) {
+    <div class="detail-grid">
+      <div><span class="detail-label">Numéro</span><strong class="mono">{{ selected.numero }}</strong></div>
+      <div><span class="detail-label">Statut</span><span [class]="'status-pill ' + statusClass(selected.statut)">{{ selected.statutLibelle }}</span></div>
+      <div><span class="detail-label">Priorité</span><strong>{{ selected.priorite }}</strong></div>
+      <div><span class="detail-label">Type</span><strong>{{ selected.typeBesoin }}</strong></div>
+      <div><span class="detail-label">Date souhaitée</span><strong>{{ selected.dateSouhaitee ? (selected.dateSouhaitee | date:'dd/MM/yyyy') : '—' }}</strong></div>
+      <div><span class="detail-label">Montant estimé</span><strong>{{ selected.montantEstime | number:'1.0-2' }} Ar</strong></div>
+      <div class="detail-full"><span class="detail-label">Justification</span><p class="detail-text">{{ selected.justification }}</p></div>
+    </div>
+
+    <h3 class="detail-subtitle">Lignes</h3>
+    <div class="table-wrap">
+      <table class="data-table compact">
+        <thead><tr><th>Article</th><th>Qté</th><th>Prix estimé</th><th>Motif</th></tr></thead>
+        <tbody>
+          @for (l of selected.lignes; track l.id) {
+            <tr>
+              <td>{{ l.articleLibelle }}</td>
+              <td>{{ l.quantite | number:'1.0-3' }} {{ l.unite }}</td>
+              <td>{{ l.prixEstime | number:'1.0-2' }} Ar</td>
+              <td>{{ l.motif || '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="dialog-actions">
+      @if (selected.statut === 'BROUILLON') {
+        <button pButton type="button" label="Soumettre pour validation" icon="pi pi-send" (click)="soumettre()" [loading]="submitting"></button>
+      }
+      @if ((selected.statut === 'SOUMISE' || selected.statut === 'EN_VALIDATION') && canApproveSelected()) {
+        <button pButton type="button" label="Approuver (niveau suivant)" icon="pi pi-check" class="p-button-success" (click)="approuver()" [loading]="submitting"></button>
+        <button pButton type="button" label="Rejeter" icon="pi pi-times" class="p-button-danger p-button-outlined" (click)="rejeter()" [loading]="submitting"></button>
+      }
+      @if (selected.statut === 'APPROUVEE') {
+        @if (canChoice('FINANCE')) { <button pButton type="button" label="Confirmer budget (finance)" icon="pi pi-wallet" class="p-button-outlined" (click)="confirmerBudget()" [loading]="submitting"></button> }
+      }
+      <span class="muted-note">Statut : {{ selected.statutLibelle }}.</span>
+    </div>
+
+    <h3 class="detail-subtitle">Proformas fournisseurs (comparatif / choix)</h3>
+    <div class="table-wrap">
+      <table class="data-table compact">
+        <thead><tr><th>Fournisseur</th><th>Montant</th><th>Livraison (j)</th><th>Paiement (j)</th><th>Statut</th><th></th></tr></thead>
+        <tbody>
+          @for (p of proformas; track p.id) {
+            <tr>
+              <td>{{ p.fournisseurNom }}</td>
+              <td>{{ p.montantTotal | number:'1.0-2' }} Ar</td>
+              <td>{{ p.delaiLivraisonJours }}</td>
+              <td>{{ p.delaiPaiementJours }}</td>
+              <td><span class="status-pill badge-muted">{{ p.statut }}</span></td>
+              <td class="actions-cell">
+                @if (canChoice('DEMANDEUR')) { <button pButton type="button" class="p-button-text p-button-sm" label="Avis demandeur" (click)="chooseOffer(p, 'DEMANDEUR')"></button> }
+                @if (canChoice('RECEPTIONNEUR')) { <button pButton type="button" class="p-button-text p-button-sm" label="Avis réception" (click)="chooseOffer(p, 'RECEPTIONNEUR')"></button> }
+                @if (canChoice('FINANCE')) { <button pButton type="button" class="p-button-text p-button-sm" label="Avis finance" (click)="chooseOffer(p, 'FINANCE')"></button> }
+                @if (canChoice('DG')) { <button pButton type="button" class="p-button-text p-button-sm" label="Choix DG" (click)="chooseOffer(p, 'DG')"></button> }
+                @if (canChoice('DG') && p.statut === 'RETENUE') { <button pButton type="button" class="p-button-text p-button-sm" label="Générer BC" (click)="genererBc(p.id)"></button> }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6" class="muted-note">Aucune proforma. Ajoutez au moins 3 offres pour comparer.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="detail-subtitle">Historique des choix</h3>
+    @if (decisions.length) {
+      <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Étape</th><th>Décideur</th><th>Offre</th><th>Décision</th><th>Priorité</th><th>Motif</th></tr></thead><tbody>@for (choice of decisions; track choice['id']) {<tr><td>{{ choice['acteur_role'] }}</td><td>{{ choice['decideur'] }}</td><td>{{ choice['fournisseur'] || '—' }}</td><td>{{ choice['decision'] }}</td><td>{{ choice['priorite_appliquee'] || '—' }}</td><td>{{ choice['commentaire'] || '—' }}</td></tr>}</tbody></table></div>
+    } @else { <p class="muted-note">Aucun choix enregistré.</p> }
+
+    @if (canCreateProforma()) {
+    <form [formGroup]="proformaForm" (ngSubmit)="addProforma()" class="da-form" style="margin-top:14px; padding-top:12px; border-top:1px solid #e5ece8;">
+      <div class="form-row">
+        <div class="field">
+          <label>Fournisseur *</label>
+          <select class="native-select" formControlName="fournisseurId">
+            <option [ngValue]="null">— Choisir —</option>
+            @for (f of fournisseurs; track f.id) { <option [ngValue]="f.id">{{ f.nom }}</option> }
+          </select>
+        </div>
+        <div class="field">
+          <label>Référence proforma</label>
+          <input pInputText type="text" formControlName="referenceProforma" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label>Délai livraison (jours) *</label><input pInputText type="number" min="0" formControlName="delaiLivraisonJours" /></div>
+        <div class="field"><label>Délai paiement (jours) *</label><input pInputText type="number" min="0" formControlName="delaiPaiementJours" /></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label>Conditions</label><input pInputText type="text" formControlName="conditions" /></div>
+        <div class="field"><label>Qualité / note</label><input pInputText type="text" formControlName="qualiteNote" /></div>
+      </div>
+      <h3 class="detail-subtitle">Prix et quantités de l’offre</h3>
+      <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Article</th><th>Quantité</th><th>Prix proposé</th></tr></thead><tbody>@for (line of selected.lignes; track line.id) {<tr><td>{{ line.articleLibelle }}</td><td>{{ line.quantite | number:'1.0-3' }} {{ line.unite }}</td><td><input pInputText type="number" min="0" step="0.01" [value]="offerPrices[line.id] ?? line.prixEstime" (input)="setOfferPrice(line.id, $event)" /></td></tr>}</tbody></table></div>
+      <p class="muted-note">Consultez au moins trois fournisseurs distincts avant de passer au choix successif : demandeur, réceptionneur, finance, puis direction générale.</p>
+      <div class="form-actions"><button pButton type="submit" label="Ajouter la proforma" icon="pi pi-plus"></button></div>
+    </form>
+    }
+  }
+</p-dialog>

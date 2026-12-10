@@ -1,0 +1,52 @@
+<div class="workspace-page">
+  <div class="workspace-frame">
+    <p-toast position="bottom-right" />
+    <aside class="workspace-sidebar" aria-label="Navigation">
+      <a class="workspace-brand" routerLink="/espace/accueil">
+        <span class="workspace-brand-symbol">A</span>
+        <span class="workspace-brand-wordmark">AVS<span class="workspace-brand-period">.</span></span>
+      </a>
+
+      <div class="workspace-section-label">{{ roleLabel() }}</div>
+      <nav class="workspace-nav" aria-label="Navigation principale">
+        @for (item of navItems; track item.route) {
+          <a [routerLink]="item.route" routerLinkActive="nav-active" [routerLinkActiveOptions]="{ exact: item.exact ?? false }">
+            <i class="pi {{ item.icon }}" aria-hidden="true"></i>
+            <span>{{ item.label }}</span>
+            <span class="workspace-active-mark"></span>
+          </a>
+        }
+      </nav>
+
+      <div class="workspace-sidebar-bottom">
+        <div class="workspace-user">
+          <div class="workspace-user-avatar"><i class="pi pi-user" aria-hidden="true"></i></div>
+          <div class="workspace-user-meta">
+            <strong>{{ displayName() }}</strong>
+            <span>{{ session()?.email }}</span>
+          </div>
+        </div>
+        <button type="button" class="workspace-logout" (click)="logout()">
+          <i class="pi pi-sign-out" aria-hidden="true"></i>
+          <span>Déconnexion</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="workspace-content">
+      <header class="workspace-topbar">
+        <div class="workspace-topbar-context">
+          <span class="workspace-topbar-kicker">AVS / OPÉRATIONS</span>
+          <span class="workspace-topbar-title">Achat · Vente · Stock</span>
+        </div>
+        <div class="workspace-profile-bubble" aria-hidden="true">
+          <span>{{ (displayName().charAt(0) || 'U').toUpperCase() }}</span>
+        </div>
+      </header>
+
+      <main class="workspace-main">
+        <router-outlet />
+      </main>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,46 @@
+<main class="auth-page">
+  <div class="page-topline">
+    <span class="topline-label">AVS</span>
+    <span class="brand-divider"></span>
+    <span class="brand-caption">Achat · Vente · Stock</span>
+    <span class="topline-caption">PORTAIL OPÉRATIONNEL</span>
+  </div>
+
+  <section class="auth-card" aria-label="Authentification">
+    <aside class="visual-panel">
+      <div class="visual-topline">
+        <div class="visual-brand">
+          <span class="visual-brand-mark">A</span>
+          <span>AVS<span class="brand-period">.</span></span>
+        </div>
+      </div>
+      <div class="visual-copy">
+        <span class="visual-kicker">DU BESOIN AU PAIEMENT</span>
+        <h1>Un flux.<br /><span>Une traçabilité.</span></h1>
+        <p>Centralisez les demandes d’achat, les réceptions, le stock et les ventes. Chaque action sensible est tracée.</p>
+      </div>
+      <div class="editorial-art" role="img" aria-label="Illustration abstraite">
+        <span class="art-caption">ACHAT · STOCK · VENTE</span>
+        <span class="art-ring art-ring-large"></span>
+        <span class="art-ring art-ring-small"></span>
+        <span class="art-bar art-bar-one"></span>
+        <span class="art-bar art-bar-two"></span>
+        <span class="art-orange-block"></span>
+        <span class="art-number">AVS<br />2026</span>
+        <span class="art-footnote">ACHAT / VENTE / STOCK</span>
+      </div>
+    </aside>
+
+    <section class="form-panel">
+      <div class="form-panel-inner">
+        <nav class="auth-tabs" aria-label="Authentification">
+          <a routerLink="/connexion" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Connexion</a>
+        </nav>
+        <router-outlet />
+        <p class="security-note"><i class="pi pi-shield" aria-hidden="true"></i> Vos informations sont protégées.</p>
+      </div>
+    </section>
+  </section>
+
+  <footer class="page-footer"><span>© 2026 AVS</span></footer>
+</main>

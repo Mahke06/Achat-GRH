@@ -1,0 +1,60 @@
+<section class="home-page" aria-labelledby="home-title">
+  <header class="dashboard-heading">
+    <div>
+      <span class="home-eyebrow">VUE D'ENSEMBLE</span>
+      <h1 id="home-title">{{ title() }}<span>.</span></h1>
+      <p class="dashboard-intro">Suivez vos achats, réceptions, stocks et ventes depuis un même espace. Les indicateurs se brancheront sur les modules au fur et à mesure.</p>
+    </div>
+    <time class="today-card" [attr.datetime]="today.toISOString()">
+      <i class="pi pi-calendar" aria-hidden="true"></i>
+      {{ today.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }}
+    </time>
+  </header>
+
+  <section class="metric-grid" aria-label="Indicateurs clés">
+    @for (metric of metrics; track metric.id) {
+      <article class="metric-card" [class.metric-primary]="$index === 0">
+        <span class="metric-icon"><i class="pi {{ metric.icon }}" aria-hidden="true"></i></span>
+        <div>
+          <span class="metric-label">{{ metric.label }}</span>
+          <strong>{{ metric.value }}</strong>
+          <small>{{ metric.detail }}</small>
+        </div>
+      </article>
+    }
+  </section>
+
+  <section class="dashboard-lower">
+    <div class="shortcut-panel">
+      <div class="panel-heading">
+        <span class="home-eyebrow">ACCÈS RAPIDE</span>
+        <h2>Commencer une action</h2>
+      </div>
+      <div class="shortcut-list">
+        @for (action of actions; track action.route) {
+          <a class="shortcut-card" [routerLink]="action.route">
+            <span class="shortcut-icon"><i class="pi {{ action.icon }}" aria-hidden="true"></i></span>
+            <span class="shortcut-body">
+              <strong>{{ action.label }}</strong>
+              <small>{{ action.detail }}</small>
+            </span>
+            <i class="pi pi-arrow-right shortcut-arrow" aria-hidden="true"></i>
+          </a>
+        }
+      </div>
+    </div>
+
+    <div class="info-panel">
+      <div class="panel-heading">
+        <span class="home-eyebrow">PÉRIMÈTRE</span>
+        <h2>Modules du projet</h2>
+      </div>
+      <ul class="scope-list">
+        <li><span class="scope-dot"></span><div><strong>Achats</strong><small>DA, validation hiérarchique, proformas, BC, réception, facture, paiement.</small></div></li>
+        <li><span class="scope-dot"></span><div><strong>Stock</strong><small>Disponible / quarantaine, mouvements, inventaire, traçabilité.</small></div></li>
+        <li><span class="scope-dot"></span><div><strong>Ventes</strong><small>Devis, commande client, réservation, livraison, facture, encaissement.</small></div></li>
+      </ul>
+      <p class="info-note"><i class="pi pi-info-circle" aria-hidden="true"></i> Base de données à initialiser via <code>datas/db/schema.sql</code>.</p>
+    </div>
+  </section>
+</section>

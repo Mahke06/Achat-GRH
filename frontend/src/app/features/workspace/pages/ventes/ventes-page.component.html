@@ -1,0 +1,28 @@
+<section class="module-page" aria-labelledby="ventes-title">
+  <header class="page-heading"><div><span class="eyebrow">MODULE</span><h1 id="ventes-title">Ventes<span>.</span></h1><p class="intro">Devis client, réservation de stock, livraison, facture et encaissement.</p></div><button pButton type="button" class="p-button-text" icon="pi pi-refresh" label="Actualiser" (click)="load()"></button></header>
+
+  @if (hasRole('VENDEUR')) {
+    <section class="panel">
+      <div class="panel-heading"><span class="eyebrow">DEVIS</span><h2>Créer un devis client</h2></div>
+      <div class="form-row">
+        <div class="field"><label>Client</label><select class="native-select" [(ngModel)]="clientId"><option [ngValue]="null">— Choisir —</option>@for(c of clients;track c['id']){<option [ngValue]="c['id']">{{c['nom']}}</option>}</select></div>
+        <div class="field"><label>Article</label><select class="native-select" [(ngModel)]="articleId"><option [ngValue]="null">— Choisir —</option>@for(a of articles;track a['id']){<option [ngValue]="a['id']">{{a['sku']}} — {{a['libelle']}} (disponible {{a['stock_disponible']}})</option>}</select></div>
+        <div class="field"><label>Quantité</label><input type="number" min="0.001" step="0.001" [(ngModel)]="quantite" /></div>
+        <div class="field"><label>Prix unitaire</label><input type="number" min="0" step="0.01" [(ngModel)]="prixUnitaire" /></div>
+      </div>
+      <div class="form-actions"><button pButton type="button" label="Enregistrer le devis" icon="pi pi-plus" (click)="creerDevis()" [loading]="busy"></button></div>
+    </section>
+  }
+
+  <section class="panel"><div class="panel-heading"><span class="eyebrow">DEVIS CLIENTS</span><h2>Devis</h2></div>
+    @if(!devis.length){<p class="empty-state">Aucun devis.</p>}@else{<div class="table-wrap"><table class="data-table"><thead><tr><th>Numéro</th><th>Client</th><th>Date</th><th>Montant</th><th>État</th><th></th></tr></thead><tbody>@for(d of devis;track d['id']){<tr><td class="mono">{{d['numero']}}</td><td>{{d['client_nom']}}</td><td>{{d['date_devis']|date:'dd/MM/yyyy'}}</td><td>{{d['montant_total']|number:'1.0-2'}} Ar</td><td>{{d['statut']}}</td><td>@if(d['statut']==='BROUILLON'&&hasRole('VENDEUR')){<button pButton type="button" class="p-button-text p-button-sm" label="Accepter et réserver" (click)="accepter(d)"></button>}</td></tr>}</tbody></table></div>}
+  </section>
+
+  <section class="panel"><div class="panel-heading"><span class="eyebrow">COMMANDES</span><h2>Commandes client</h2></div>
+    @if(!commandes.length){<p class="empty-state">Aucune commande.</p>}@else{<div class="table-wrap"><table class="data-table"><thead><tr><th>Numéro</th><th>Client</th><th>État</th><th>Montant</th><th>Livraison</th><th>Facture</th></tr></thead><tbody>@for(c of commandes;track c['id']){<tr><td class="mono">{{c['numero']}}</td><td>{{c['client_nom']}}</td><td>{{c['statut']}}</td><td>{{c['montant_total']|number:'1.0-2'}} Ar</td><td>@if(c['statut']==='RESERVEE'&&hasRole('VENDEUR','MAGASINIER')){<button pButton type="button" class="p-button-text p-button-sm" label="Livrer le réservé" (click)="livrer(c)"></button>}</td><td>@if(c['statut']==='LIVREE'&&hasRole('FINANCE')){<button pButton type="button" class="p-button-text p-button-sm" label="Émettre facture" (click)="facturer(c)"></button>}</td></tr>}}</tbody></table></div>}
+  </section>
+
+  <section class="panel"><div class="panel-heading"><span class="eyebrow">FACTURES CLIENTS</span><h2>Factures et encaissements</h2></div>
+    @if(!factures.length){<p class="empty-state">Aucune facture.</p>}@else{<div class="table-wrap"><table class="data-table"><thead><tr><th>Facture</th><th>Commande</th><th>Date</th><th>Montant</th><th>État</th><th></th></tr></thead><tbody>@for(f of factures;track f['id']){<tr><td class="mono">{{f['numero_facture']}}</td><td>{{f['commande_numero']}}</td><td>{{f['date_facture']|date:'dd/MM/yyyy'}}</td><td>{{f['montant_total']|number:'1.0-2'}} Ar</td><td>{{f['statut']}}</td><td>@if(f['statut']!=='PAYEE'&&hasRole('FINANCE')){<button pButton type="button" class="p-button-text p-button-sm" label="Enregistrer encaissement" (click)="encaisser(f)"></button>}</td></tr>}}</tbody></table></div>}
+  </section>
+</section>
