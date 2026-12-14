@@ -51,6 +51,15 @@ export class BonsCommandePageComponent implements OnInit {
     });
   }
 
+  approuverBonCommande(): void {
+    if (!this.selected || this.saving) return;
+    this.saving = true;
+    this.wf.approuverBonCommande(this.selected.id).subscribe({
+      next: () => { this.saving = false; this.notifications.success('Bon de commande approuvé', 'Le BC peut maintenant être transmis et réceptionné.'); this.load(); if (this.selected) this.open({ id: this.selected.id } as BonCommandeRow); },
+      error: (e) => { this.saving = false; this.notifications.error('Approbation refusée', e?.error?.message || 'Une personne habilitée différente du créateur doit approuver le BC.'); }
+    });
+  }
+
   refreshSide(id: number): void {
     this.wf.receptions(id).subscribe(r => this.receptions = r);
     this.wf.factures(id).subscribe(r => this.factures = r);
@@ -89,9 +98,11 @@ export class BonsCommandePageComponent implements OnInit {
     const montant = window.prompt(`Montant à payer (reste: ${f['resteAPayer'] ?? f.montantTotal}) :`);
     if (!montant) return;
     const surplus = window.confirm('Ce paiement concerne-t-il le surplus accepté ?');
+    const datePaiement = window.prompt('Date de paiement (YYYY-MM-DD, en respectant l’échéance négociée) :', new Date().toISOString().slice(0, 10));
+    if (!datePaiement) return;
     const referencePaiement = window.prompt('Référence de paiement (optionnelle) :') ?? '';
     this.saving = true;
-    this.wf.payerFacture(f.id, { montant: Number(montant), datePaiement: new Date().toISOString().slice(0, 10), modePaiement: 'VIREMENT', referencePaiement, estPaiementSurplus: surplus }).subscribe({
+    this.wf.payerFacture(f.id, { montant: Number(montant), datePaiement, modePaiement: 'VIREMENT', referencePaiement, estPaiementSurplus: surplus }).subscribe({
       next: () => { this.saving = false; this.notifications.success('Paiement enregistré', 'Paiement fournisseur enregistré.'); this.refreshSide(this.selected!.id); },
       error: () => { this.saving = false; }
     });
@@ -104,7 +115,7 @@ export class BonsCommandePageComponent implements OnInit {
     const montant = window.prompt('Nouveau montant total (laisser vide si inchangé) :') || '';
     const date = window.prompt('Nouvelle date livraison YYYY-MM-DD (laisser vide si inchangée) :') || '';
     this.wf.creerAvenant(this.selected.id, { motif, nouveauMontant: montant || null, nouvelleDateLivraison: date || null }).subscribe({
-      next: () => { this.notifications.success('Avenant créé', 'Bon de commande mis à jour.'); this.load(); if (this.selected) this.open(this.selected as any); },
+      next: (result) => { this.notifications.success('Nouvelle version créée', `${result.numero} attend une approbation.`); this.load(); if (result.id) this.open({ id: result.id } as BonCommandeRow); },
       error: () => {}
     });
   }
@@ -116,10 +127,20 @@ export class BonsCommandePageComponent implements OnInit {
   }
 
   reclamer(r: ReceptionRow): void {
-    const objet = window.prompt('Objet de la réclamation :', 'Non-conformité réception');
-    if (!objet) return;
-    const desc = window.prompt('Description / action demandée :', '') || '';
-    this.wf.creerReclamation(r.id, objet, desc).subscribe({ next: () => this.notifications.success('Réclamation enregistrée', 'Réclamation tracée et notifiée (journalisée).') });
+    if (!this.selected?.lignes.length) return;
+    const choices = this.selected.lignes.map((line) => `${line.id}: ${line.articleLibelle}`).join('\n');
+    const rawLineId = window.prompt(`Identifiant de la ligne concernée :\n${choices}`, String(this.selected.lignes[0].id));
+    if (!rawLineId) return;
+    const ligneBonCommandeId = Number(rawLineId);
+    if (!this.selected.lignes.some((line) => line.id === ligneBonCommandeId)) return;
+    const type = window.prompt('Type : DETERIORATION, MAUVAISE_QUALITE ou AUTRE', 'MAUVAISE_QUALITE')?.trim().toUpperCase();
+    if (!type || !['DETERIORATION', 'MAUVAISE_QUALITE', 'AUTRE'].includes(type)) return;
+    const commentaire = window.prompt('Commentaire et action demandée au fournisseur :');
+    if (!commentaire?.trim()) return;
+    this.wf.creerReclamation(r.id, ligneBonCommandeId, type, commentaire.trim()).subscribe({
+      next: (result) => this.notifications.success('Réclamation enregistrée', result.emailEnvoye ? 'Réclamation envoyée par email au fournisseur.' : 'Réclamation tracée ; email en attente de configuration SMTP ou d’une adresse fournisseur.'),
+      error: () => this.notifications.error('Réclamation non enregistrée', 'Vérifiez la ligne, le type et le commentaire.')
+    });
   }
 
   resoudreLitige(f: FactureRow): void {
@@ -133,5 +154,10 @@ export class BonsCommandePageComponent implements OnInit {
   }
 
   canManageFinance(): boolean { const roles = this.session()?.roles ?? []; return roles.includes('FINANCE') || roles.includes('ADMIN'); }
-  canReceive(): boolean { const roles = this.session()?.roles ?? []; return roles.includes('MAGASINIER') || roles.includes('RECEPTIONNEUR') || roles.includes('ADMIN'); }
+  canApproveBc(): boolean { const roles = this.session()?.roles ?? []; return roles.includes('RESPONSABLE') || roles.includes('DIRECTION') || roles.includes('ADMIN'); }
+  canReceive(): boolean {
+    const roles = this.session()?.roles ?? [];
+    return (roles.includes('MAGASINIER') || roles.includes('RECEPTIONNEUR') || roles.includes('ADMIN'))
+      && !!this.selected && ['APPROUVE', 'ENVOYE', 'PARTIELLEMENT_RECU'].includes(this.selected.statutCode);
+  }
 }

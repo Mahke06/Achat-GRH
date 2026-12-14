@@ -10,7 +10,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/ventes")
+@RequestMapping("/api/vente-legacy")
 public class VenteController {
     private final VenteService service;
     public VenteController(VenteService service) { this.service = service; }

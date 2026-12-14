@@ -45,9 +45,18 @@
         }
       </tbody></table></div>
       @if (inventoryId === null) { <button pButton type="button" label="Enregistrer le brouillon" icon="pi pi-save" (click)="enregistrerInventaire()" [loading]="busy"></button> }
-      @else { <p class="muted-note">Inventaire préparé. L’approbation applique les écarts au stock.</p><button pButton type="button" label="Approuver et appliquer" icon="pi pi-check" (click)="approuverInventaire()" [loading]="busy"></button> }
+      @else { <p class="muted-note">Inventaire préparé. Soumettez-le ; une autre personne habilitée devra l’approuver.</p><button pButton type="button" label="Soumettre pour approbation" icon="pi pi-send" (click)="soumettreInventaire()" [loading]="busy"></button> }
     }
   </section>
+
+  @if (pendingInventories.length) {
+    <section class="panel">
+      <div class="panel-heading"><span class="eyebrow">VALIDATION</span><h2>Inventaires à approuver</h2></div>
+      @for (inventory of pendingInventories; track inventory.id) {
+        <div class="inline-actions"><span>{{ inventory.numero }}</span><button pButton type="button" label="Approuver et appliquer" icon="pi pi-check" (click)="approuverInventaire(inventory.id)" [loading]="busy"></button></div>
+      }
+    </section>
+  }
 
   <section class="panel">
     <div class="panel-heading"><span class="eyebrow">TRAÇABILITÉ</span><h2>Mouvements récents</h2></div>

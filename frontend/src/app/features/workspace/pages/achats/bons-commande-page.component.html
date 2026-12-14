@@ -42,6 +42,9 @@
       <div><span class="detail-label">DA origine</span><strong>#{{ selected.demandeAchatId || '—' }}</strong></div>
       <div><span class="detail-label">Date</span><strong>{{ selected.dateCommande | date:'dd/MM/yyyy' }}</strong></div>
     </div>
+    @if (['BROUILLON', 'EN_ATTENTE_APPROBATION'].includes(selected.statutCode) && canApproveBc()) {
+      <div class="form-actions"><button pButton type="button" label="Approuver le bon de commande" icon="pi pi-check" (click)="approuverBonCommande()" [loading]="saving"></button></div>
+    }
 
     <h3 class="detail-subtitle">Lignes (suivi reliquat / facturé)</h3>
     <div class="table-wrap">
@@ -59,6 +62,7 @@
       </table>
     </div>
 
+    @if (['APPROUVE', 'ENVOYE', 'PARTIELLEMENT_RECU', 'RECU'].includes(selected.statutCode)) {
     <div class="content-grid" style="margin-top:18px;">
       <section class="panel" style="padding:16px;">
         <div class="panel-heading"><span class="eyebrow">RÉCEPTION (BR)</span><h2 style="font-size:18px;">Enregistrer une réception</h2></div>
@@ -143,5 +147,8 @@
         } @empty { <p class="empty-state">Aucune facture.</p> }
       </section>
     </div>
+    } @else {
+      <p class="muted-note">Le BC doit être approuvé par une personne habilitée avant réception ou facturation.</p>
+    }
   }
 </p-dialog>

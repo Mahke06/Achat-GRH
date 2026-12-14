@@ -30,11 +30,7 @@ public class VentesController {
 
     @PostMapping("/devis/{id}/accepter")
     public Map<String,Object> accepter(@AuthenticationPrincipal AuthUserPrincipal p, @PathVariable Integer id){
-        service.statutDevis(p,id,"ACCEPTE");
-        Map<String,Object> cmd = service.creerCommandeDepuisDevis(p,id);
-        Integer commandeId = ((Number)cmd.get("id")).intValue();
-        service.reserver(p, commandeId);
-        return Map.of("ok", true, "commandeId", commandeId);
+        return service.accepterEtReserver(p,id);
     }
 
     @GetMapping("/commandes") public List<Map<String,Object>> commandes(){ return service.commandes(); }

@@ -58,4 +58,7 @@ export class AchatService {
   decider(id: number, decision: 'APPROUVE'|'REJETE', commentaire: string): Observable<DemandeAchatDetail> {
     return this.http.post<DemandeAchatDetail>(`/api/achats/demandes/${id}/decision`, { decision, commentaire }, { withCredentials: true });
   }
+  servirDepuisStock(id: number): Observable<{ ok: boolean; statut: string }> {
+    return this.http.post<{ ok: boolean; statut: string }>(`/api/achats/demandes/${id}/servir-stock`, {}, { withCredentials: true });
+  }
 }

@@ -56,6 +56,11 @@ public class AchatWorkflowController {
     @GetMapping("/bons-commande/{id}")
     public Map<String, Object> bc(@PathVariable Integer id) { return workflow.detailBc(id); }
 
+    @PostMapping("/bons-commande/{id}/approbation")
+    public Map<String, Object> approuverBc(@AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable Integer id) {
+        return workflow.approuverBonCommande(id, principal);
+    }
+
     @GetMapping("/bons-commande/{id}/receptions")
     public List<Map<String, Object>> receptions(@PathVariable Integer id) { return workflow.receptionsDeBc(id); }
 
@@ -110,7 +115,8 @@ public class AchatWorkflowController {
 
     @PostMapping("/receptions/{id}/reclamation")
     public Map<String, Object> reclamation(@AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable Integer id, @RequestBody Map<String, Object> body) {
-        return workflow.creerReclamation(id, principal, String.valueOf(body.getOrDefault("objet", "Réclamation")), String.valueOf(body.getOrDefault("description", "")));
+        return workflow.creerReclamation(id, toInt(body.get("ligneBonCommandeId")), principal,
+                String.valueOf(body.getOrDefault("type", "")), String.valueOf(body.getOrDefault("commentaire", "")));
     }
 
     private Integer toInt(Object o) { return o == null ? null : Integer.valueOf(String.valueOf(o)); }

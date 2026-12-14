@@ -50,10 +50,19 @@ public class VentesService {
     public Map<String,Object> creerDevis(AuthUserPrincipal actor, Map<String,Object> b){
         requireRole(actor,"VENDEUR","ADMIN");
         Integer clientId = toInt(b.get("clientId"));
+        Integer activeClient = jdbc.queryForObject("SELECT COUNT(*) FROM clients WHERE id=? AND actif=true", Integer.class, clientId);
+        if (activeClient == null || activeClient == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Client introuvable ou inactif.");
         @SuppressWarnings("unchecked") List<Map<String,Object>> lignes = (List<Map<String,Object>>) b.getOrDefault("lignes", List.of());
         if (lignes.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lignes requises.");
         BigDecimal total = BigDecimal.ZERO;
-        for (var l: lignes) total = total.add(bd(l.get("quantite")).multiply(bd(l.get("prixUnitaire"))));
+        for (var l: lignes) {
+            BigDecimal quantity = bd(l.get("quantite"));
+            BigDecimal unitPrice = bd(l.get("prixUnitaire"));
+            Integer activeArticle = jdbc.queryForObject("SELECT COUNT(*) FROM articles WHERE id=? AND actif=true", Integer.class, toInt(l.get("articleId")));
+            if (quantity.compareTo(BigDecimal.ZERO) <= 0 || unitPrice.compareTo(BigDecimal.ZERO) < 0 || activeArticle == null || activeArticle == 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Article, quantité ou prix du devis invalide.");
+            total = total.add(quantity.multiply(unitPrice));
+        }
         String numero = num("DEV");
         Integer id = jdbc.queryForObject("INSERT INTO devis_clients(numero,client_id,date_devis,statut,montant_total,created_at) VALUES (?,?,?, 'BROUILLON', ?, NOW()) RETURNING id",
                 Integer.class, numero, clientId, LocalDate.now(), total);
@@ -65,8 +74,24 @@ public class VentesService {
     public Map<String,Object> statutDevis(AuthUserPrincipal actor, Integer id, String statut){
         requireRole(actor,"VENDEUR","ADMIN");
         if (!List.of("ENVOYE","ACCEPTE","REFUSE").contains(statut)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Statut invalide.");
+        Map<String,Object> devis = jdbc.queryForMap("SELECT statut FROM devis_clients WHERE id=? FOR UPDATE", id);
+        String current = String.valueOf(devis.get("statut"));
+        if (!("BROUILLON".equals(current) && "ENVOYE".equals(statut))
+                && !("ENVOYE".equals(current) && List.of("ACCEPTE","REFUSE").contains(statut)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Transition de devis invalide.");
         jdbc.update("UPDATE devis_clients SET statut=? WHERE id=?", statut, id);
+        audit.log(actor.getId(),"DEVIS_"+statut,"DEVIS",id,"Transition "+current+" -> "+statut);
         return Map.of("ok", true);
+    }
+
+    @Transactional
+    public Map<String,Object> accepterEtReserver(AuthUserPrincipal actor, Integer devisId) {
+        requireRole(actor,"VENDEUR","ADMIN");
+        statutDevis(actor, devisId, "ACCEPTE");
+        Map<String,Object> command = creerCommandeDepuisDevis(actor, devisId);
+        Integer commandeId = ((Number) command.get("id")).intValue();
+        reserver(actor, commandeId);
+        return Map.of("ok", true, "commandeId", commandeId);
     }
 
     public List<Map<String,Object>> commandes(){
@@ -89,6 +114,8 @@ public class VentesService {
         requireRole(actor,"VENDEUR","ADMIN");
         Map<String,Object> d = jdbc.queryForMap("SELECT * FROM devis_clients WHERE id=?", devisId);
         if (!"ACCEPTE".equals(d.get("statut"))) throw new ResponseStatusException(HttpStatus.CONFLICT,"Le devis doit être accepté.");
+        Integer existing = jdbc.queryForObject("SELECT COUNT(*) FROM commandes_client WHERE devis_id=?", Integer.class, devisId);
+        if (existing != null && existing > 0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Une commande existe déjà pour ce devis.");
         String numero = num("CC");
         Integer id = jdbc.queryForObject("INSERT INTO commandes_client(numero,client_id,devis_id,date_commande,statut,montant_total,created_at) VALUES (?,?,?,?, 'CONFIRMEE', ?, NOW()) RETURNING id",
                 Integer.class, numero, d.get("client_id"), devisId, LocalDate.now(), d.get("montant_total"));
@@ -102,14 +129,24 @@ public class VentesService {
     @Transactional
     public Map<String,Object> reserver(AuthUserPrincipal actor, Integer commandeId){
         requireRole(actor,"VENDEUR","MAGASINIER","ADMIN");
+        Map<String,Object> commande = jdbc.queryForMap("SELECT statut FROM commandes_client WHERE id=? FOR UPDATE", commandeId);
+        if (!List.of("CONFIRMEE","RESERVEE").contains(String.valueOf(commande.get("statut"))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Seule une commande confirmée peut être réservée.");
         List<Map<String,Object>> lignes = jdbc.queryForList("SELECT id, article_id, quantite, quantite_reservee FROM lignes_commande_client WHERE commande_client_id=?", commandeId);
+        if (lignes.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT,"La commande ne contient aucune ligne.");
         for (var l: lignes) {
             BigDecimal qte = (BigDecimal) l.get("quantite");
             BigDecimal deja = (BigDecimal) l.get("quantite_reservee");
             BigDecimal aReserver = qte.subtract(deja);
             if (aReserver.compareTo(BigDecimal.ZERO) <= 0) continue;
-            BigDecimal dispo = jdbc.queryForObject("SELECT stock_disponible FROM articles WHERE id=?", BigDecimal.class, l.get("article_id"));
-            if (dispo == null || dispo.compareTo(aReserver) < 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Stock insuffisant pour réserver l'article #" + l.get("article_id"));
+            BigDecimal dispo = jdbc.queryForObject("SELECT stock_disponible FROM articles WHERE id=? FOR UPDATE", BigDecimal.class, l.get("article_id"));
+            BigDecimal reserveAutres = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(lcc.quantite_reservee-lcc.quantite_livree),0)
+                FROM lignes_commande_client lcc JOIN commandes_client cc ON cc.id=lcc.commande_client_id
+                WHERE lcc.article_id=? AND lcc.commande_client_id<>? AND cc.statut IN ('RESERVEE','LIVREE_PARTIEL')""",
+                    BigDecimal.class, l.get("article_id"), commandeId);
+            if (dispo == null || dispo.subtract(reserveAutres == null ? BigDecimal.ZERO : reserveAutres).compareTo(aReserver) < 0)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Stock insuffisant pour réserver l'article #" + l.get("article_id"));
             // Réservation logique (pas de sortie physique) : la sortie stock est faite à la livraison.
             jdbc.update("UPDATE lignes_commande_client SET quantite_reservee = quantite_reservee + ? WHERE id=?", aReserver, l.get("id"));
         }
@@ -121,17 +158,23 @@ public class VentesService {
     @Transactional
     public Map<String,Object> livrer(AuthUserPrincipal actor, Integer commandeId, List<Map<String,Object>> lignes){
         requireRole(actor,"MAGASINIER","VENDEUR","ADMIN");
+        if (lignes == null || lignes.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Au moins une ligne doit être livrée.");
+        Map<String,Object> order = jdbc.queryForMap("SELECT statut FROM commandes_client WHERE id=? FOR UPDATE", commandeId);
+        if (!List.of("RESERVEE","LIVREE_PARTIEL").contains(String.valueOf(order.get("statut"))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"La commande doit avoir une réservation active pour être livrée.");
         String numero = num("BLV");
         Integer livId = jdbc.queryForObject("INSERT INTO livraisons_client(numero,commande_client_id,date_livraison,statut,created_at) VALUES (?,?,NOW(),'LIVREE',NOW()) RETURNING id",
                 Integer.class, numero, commandeId);
         for (var l: lignes) {
             Integer lccId = toInt(l.get("ligneCommandeClientId"));
             Object q = l.get("quantiteLivree"); if (q==null) q = l.get("quantite"); BigDecimal qte = bd(q);
-            Map<String,Object> lc = jdbc.queryForMap("SELECT * FROM lignes_commande_client WHERE id=?", lccId);
+            Map<String,Object> lc = jdbc.queryForMap("SELECT * FROM lignes_commande_client WHERE id=? AND commande_client_id=? FOR UPDATE", lccId, commandeId);
             BigDecimal restante = ((BigDecimal)lc.get("quantite")).subtract((BigDecimal)lc.get("quantite_livree"));
-            if (qte.compareTo(BigDecimal.ZERO) <= 0 || qte.compareTo(restante) > 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantité livraison invalide.");
+            BigDecimal nonLivreeReservee = ((BigDecimal)lc.get("quantite_reservee")).subtract((BigDecimal)lc.get("quantite_livree"));
+            if (qte.compareTo(BigDecimal.ZERO) <= 0 || qte.compareTo(restante) > 0 || qte.compareTo(nonLivreeReservee) > 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La quantité livrée doit être positive et couverte par la réservation.");
             // Sortie physique à la livraison (la réservation est logique)
-            BigDecimal dispo = jdbc.queryForObject("SELECT stock_disponible FROM articles WHERE id=?", BigDecimal.class, lc.get("article_id"));
+            BigDecimal dispo = jdbc.queryForObject("SELECT stock_disponible FROM articles WHERE id=? FOR UPDATE", BigDecimal.class, lc.get("article_id"));
             if (dispo == null || dispo.compareTo(qte) < 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Stock disponible insuffisant pour livrer l'article #"+lc.get("article_id"));
             jdbc.update("UPDATE articles SET stock_disponible = stock_disponible - ? WHERE id=?", qte, lc.get("article_id"));
             jdbc.update("INSERT INTO lignes_livraison_client(livraison_id,ligne_commande_client_id,article_id,quantite_livree) VALUES (?,?,?,?)",
@@ -155,7 +198,10 @@ public class VentesService {
     @Transactional
     public Map<String,Object> facturer(AuthUserPrincipal actor, Integer commandeId){
         requireRole(actor,"VENDEUR","FINANCE","ADMIN");
-        Map<String,Object> cc = jdbc.queryForMap("SELECT * FROM commandes_client WHERE id=?", commandeId);
+        Map<String,Object> cc = jdbc.queryForMap("SELECT * FROM commandes_client WHERE id=? FOR UPDATE", commandeId);
+        if (!"LIVREE".equals(cc.get("statut"))) throw new ResponseStatusException(HttpStatus.CONFLICT,"La commande doit être entièrement livrée avant facturation.");
+        Integer existing = jdbc.queryForObject("SELECT COUNT(*) FROM factures_client WHERE commande_client_id=?", Integer.class, commandeId);
+        if (existing != null && existing > 0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Cette commande est déjà facturée.");
         String numero = num("FC");
         Integer id = jdbc.queryForObject("INSERT INTO factures_client(numero_facture,commande_client_id,date_facture,montant_total,statut) VALUES (?,?,?, ?, 'EMISE') RETURNING id",
                 Integer.class, numero, commandeId, LocalDate.now(), cc.get("montant_total"));
@@ -168,7 +214,7 @@ public class VentesService {
         requireRole(actor,"FINANCE","ADMIN","VENDEUR");
         BigDecimal montant = bd(body.get("montant"));
         if (montant.compareTo(BigDecimal.ZERO) <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Montant invalide.");
-        Map<String,Object> f = jdbc.queryForMap("SELECT * FROM factures_client WHERE id=?", factureId);
+        Map<String,Object> f = jdbc.queryForMap("SELECT * FROM factures_client WHERE id=? FOR UPDATE", factureId);
         BigDecimal deja = jdbc.queryForObject("SELECT COALESCE(SUM(montant),0) FROM encaissements_client WHERE facture_client_id=?", BigDecimal.class, factureId);
         BigDecimal reste = ((BigDecimal)f.get("montant_total")).subtract(deja);
         if (montant.compareTo(reste) > 0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Encaissement > reste à payer.");

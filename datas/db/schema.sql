@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS articles (
     surplus_reception_autorise BOOLEAN NOT NULL DEFAULT FALSE,
     stock_disponible NUMERIC(18,3) NOT NULL DEFAULT 0,
     stock_quarantaine NUMERIC(18,3) NOT NULL DEFAULT 0,
+    seuil_alerte NUMERIC(18,3) NOT NULL DEFAULT 0,
     actif BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT ck_articles_stock_non_negatif CHECK (stock_disponible >= 0 AND stock_quarantaine >= 0)
@@ -125,6 +126,7 @@ CREATE TABLE IF NOT EXISTS demandes_achat (
     priorite VARCHAR(30) NOT NULL DEFAULT 'NORMALE', -- URGENTE/NORMALE/BASSE
     type_besoin VARCHAR(30) NOT NULL DEFAULT 'HORS_MP', -- MP / HORS_MP
     statut_id INTEGER NOT NULL REFERENCES statuts_demande_achat(id),
+    fournisseur_retenu_id INTEGER REFERENCES fournisseurs(id),
     montant_estime NUMERIC(18,2) NOT NULL DEFAULT 0,
     budget_confirme BOOLEAN NOT NULL DEFAULT FALSE,
     budget_confirme_par INTEGER REFERENCES users(id),
@@ -133,6 +135,9 @@ CREATE TABLE IF NOT EXISTS demandes_achat (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     submitted_at TIMESTAMPTZ
 );
+
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS seuil_alerte NUMERIC(18,3) NOT NULL DEFAULT 0;
+ALTER TABLE demandes_achat ADD COLUMN IF NOT EXISTS fournisseur_retenu_id INTEGER REFERENCES fournisseurs(id);
 
 CREATE TABLE IF NOT EXISTS lignes_demande_achat (
     id SERIAL PRIMARY KEY,
@@ -288,7 +293,7 @@ CREATE TABLE IF NOT EXISTS receptions (
     date_reception TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     receptionneur_id INTEGER REFERENCES users(id),
     created_by INTEGER REFERENCES users(id),
-    statut VARCHAR(20) NOT NULL DEFAULT 'BROUILLON', -- BROUILLON/VALIDEE
+    statut VARCHAR(20) NOT NULL DEFAULT 'BROUILLON', -- BROUILLON/A_APPROUVER/VALIDE
     commentaire TEXT,
     stock_applique BOOLEAN NOT NULL DEFAULT FALSE,   -- idempotence: augmente stock une seule fois
     validated_at TIMESTAMPTZ
@@ -304,8 +309,17 @@ CREATE TABLE IF NOT EXISTS lignes_reception (
     quantite_refusee NUMERIC(18,3) NOT NULL DEFAULT 0 CHECK (quantite_refusee >= 0),
     quantite_en_quarantaine NUMERIC(18,3) NOT NULL DEFAULT 0 CHECK (quantite_en_quarantaine >= 0),
     motif_refus TEXT,
-    CONSTRAINT ck_reception_coherence CHECK (quantite_acceptee + quantite_refusee <= quantite_recue)
+    CONSTRAINT ck_reception_coherence CHECK (quantite_acceptee + quantite_refusee <= quantite_recue),
+    CONSTRAINT ck_reception_quantites_totales CHECK (quantite_acceptee + quantite_refusee + quantite_en_quarantaine <= quantite_recue)
 );
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_reception_quantites_totales') THEN
+    ALTER TABLE lignes_reception ADD CONSTRAINT ck_reception_quantites_totales
+      CHECK (quantite_acceptee + quantite_refusee + quantite_en_quarantaine <= quantite_recue);
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS bons_retour (
     id SERIAL PRIMARY KEY,

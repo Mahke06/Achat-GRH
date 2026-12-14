@@ -75,7 +75,7 @@ public class StockController {
 
     @PostMapping("/inventaires/{id}/valider")
     public Map<String, Object> valider(@AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable Integer id) {
-        return stock.validerInventaire(principal, id);
+        return stock.soumettreInventaire(principal, id);
     }
 
     @PostMapping("/inventaires/{id}/approuver")

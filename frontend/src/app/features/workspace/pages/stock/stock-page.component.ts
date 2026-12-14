@@ -20,10 +20,15 @@ export class StockPageComponent implements OnInit {
   rows: ArticleStock[] = [];
   movements: Record<string, unknown>[] = [];
   inventoryId: number | null = null;
+  pendingInventories: Array<{ id: number; numero: string }> = [];
   inventoryRows: Array<{ articleId: number; stockCompte: number; mettreEnQuarantaine: boolean }> = [];
   busy = false;
   loading = true;
-  ngOnInit(): void { this.load(); }
+  ngOnInit(): void { this.load(); this.loadInventories(); }
+  loadInventories(): void {
+    this.http.get<Array<{ id: number; numero: string; statut: string }>>('/api/stock/inventaires', { withCredentials: true })
+      .subscribe({ next: (items) => this.pendingInventories = items.filter((item) => item.statut === 'A_APPROUVER') });
+  }
   load(): void {
     this.loading = true;
     this.stock.articles().subscribe({
@@ -49,11 +54,19 @@ export class StockPageComponent implements OnInit {
       error: () => this.busy = false
     });
   }
-  approuverInventaire(): void {
+  soumettreInventaire(): void {
     if (this.inventoryId === null || this.busy) return;
     this.busy = true;
-    this.http.post(`/api/stock/inventaires/${this.inventoryId}/approuver`, {}, { withCredentials: true }).subscribe({
-      next: () => { this.busy = false; this.inventoryId = null; this.inventoryRows = []; this.load(); },
+    this.http.post(`/api/stock/inventaires/${this.inventoryId}/valider`, {}, { withCredentials: true }).subscribe({
+      next: () => { this.busy = false; this.inventoryId = null; this.inventoryRows = []; this.loadInventories(); },
+      error: () => this.busy = false
+    });
+  }
+  approuverInventaire(id: number): void {
+    if (this.busy) return;
+    this.busy = true;
+    this.http.post(`/api/stock/inventaires/${id}/approuver`, {}, { withCredentials: true }).subscribe({
+      next: () => { this.busy = false; this.loadInventories(); this.load(); },
       error: () => this.busy = false
     });
   }

@@ -210,6 +210,35 @@ public class AchatService {
         return detail(demandeId);
     }
 
+    @Transactional
+    public Map<String, Object> servirDepuisStock(Integer demandeId, AuthUserPrincipal actor) {
+        if (!hasRole(actor, "ACHETEUR") && !hasRole(actor, "MAGASINIER") && !hasRole(actor, "ADMIN"))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Rôle achat ou magasin requis.");
+        var da = demandes.findById(demandeId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Demande introuvable."));
+        if (!"APPROUVEE".equals(da.getStatut().getCode())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Seule une demande approuvée peut être servie depuis le stock.");
+        var requestLines = lignes.findByDemandeAchatIdOrderByIdAsc(demandeId);
+        if (requestLines.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "La demande ne contient aucune ligne.");
+        Map<Integer, BigDecimal> requestedByArticle = new TreeMap<>();
+        requestLines.forEach(line -> requestedByArticle.merge(line.getArticleId(), line.getQuantite(), BigDecimal::add));
+        for (var entry : requestedByArticle.entrySet()) {
+            BigDecimal available = jdbc.queryForObject("SELECT stock_disponible FROM articles WHERE id=? FOR UPDATE", BigDecimal.class, entry.getKey());
+            BigDecimal reserved = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(lcc.quantite_reservee-lcc.quantite_livree),0)
+                FROM lignes_commande_client lcc JOIN commandes_client cc ON cc.id=lcc.commande_client_id
+                WHERE lcc.article_id=? AND cc.statut IN ('RESERVEE','LIVREE_PARTIEL')""", BigDecimal.class, entry.getKey());
+            if (available == null || available.subtract(reserved == null ? BigDecimal.ZERO : reserved).compareTo(entry.getValue()) < 0)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Stock insuffisant pour l'article #" + entry.getKey() + "; poursuivre la consultation fournisseur.");
+        }
+        for (var line : requestLines) {
+            jdbc.update("UPDATE articles SET stock_disponible=stock_disponible-? WHERE id=?", line.getQuantite(), line.getArticleId());
+            jdbc.update("INSERT INTO mouvements_stock(article_id,type_mouvement,quantite,sens,document_type,document_id,motif,created_by,created_at) VALUES (?,'SORTIE',?,'OUT','DEMANDE_ACHAT',?,'Distribution de stock après approbation de la DA',?,NOW())",
+                    line.getArticleId(), line.getQuantite(), demandeId, actor.getId());
+        }
+        jdbc.update("UPDATE demandes_achat SET statut_id=(SELECT id FROM statuts_demande_achat WHERE code='CLOTUREE'), updated_at=NOW() WHERE id=?", demandeId);
+        audit.log(actor.getId(), "DEMANDE_SERVIE_STOCK", "DEMANDE_ACHAT", demandeId, "Sorties de stock appliquées après approbation");
+        return Map.of("ok", true, "statut", "CLOTUREE");
+    }
+
 
     private void validateLignes(CreateDemandeAchatRequest request) {
         for (var l : request.lignes()) {

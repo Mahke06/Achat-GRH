@@ -195,6 +195,7 @@
       }
       @if (selected.statut === 'APPROUVEE') {
         @if (canChoice('FINANCE')) { <button pButton type="button" label="Confirmer budget (finance)" icon="pi pi-wallet" class="p-button-outlined" (click)="confirmerBudget()" [loading]="submitting"></button> }
+        @if (canServeStock()) { <button pButton type="button" label="Servir depuis le stock" icon="pi pi-box" class="p-button-outlined" (click)="servirDepuisStock()"></button> }
       }
       <span class="muted-note">Statut : {{ selected.statutLibelle }}.</span>
     </div>
@@ -202,20 +203,20 @@
     <h3 class="detail-subtitle">Proformas fournisseurs (comparatif / choix)</h3>
     <div class="table-wrap">
       <table class="data-table compact">
-        <thead><tr><th>Fournisseur</th><th>Montant</th><th>Livraison (j)</th><th>Paiement (j)</th><th>Statut</th><th></th></tr></thead>
+        <thead><tr><th>Fournisseur</th><th>Prix / écart</th><th>Livraison / écart (j)</th><th>Paiement / écart (j)</th><th>Statut</th><th></th></tr></thead>
         <tbody>
           @for (p of proformas; track p.id) {
             <tr>
-              <td>{{ p.fournisseurNom }}</td>
-              <td>{{ p.montantTotal | number:'1.0-2' }} Ar</td>
-              <td>{{ p.delaiLivraisonJours }}</td>
-              <td>{{ p.delaiPaiementJours }}</td>
+              <td>{{ p.fournisseurNom }} <small>{{ p.qualiteNote || 'Qualité non renseignée' }} · {{ p.conditions || 'Conditions non précisées' }}</small></td>
+              <td>{{ p.montantTotal | number:'1.0-2' }} Ar <small>(écart {{ p.ecartPrix | number:'1.0-2' }} Ar, {{ p.prixEquivalent ? 'équivalent' : 'hors seuil' }})</small></td>
+              <td>{{ p.delaiLivraisonJours }} <small>(écart {{ p.ecartLivraisonJours }} j, {{ p.livraisonEquivalente ? 'équivalent' : 'hors seuil' }})</small></td>
+              <td>{{ p.delaiPaiementJours }} <small>(écart {{ p.ecartPaiementJours }} j, {{ p.paiementEquivalent ? 'équivalent' : 'hors seuil' }})</small></td>
               <td><span class="status-pill badge-muted">{{ p.statut }}</span></td>
               <td class="actions-cell">
                 @if (canChoice('DEMANDEUR')) { <button pButton type="button" class="p-button-text p-button-sm" label="Avis demandeur" (click)="chooseOffer(p, 'DEMANDEUR')"></button> }
                 @if (canChoice('RECEPTIONNEUR')) { <button pButton type="button" class="p-button-text p-button-sm" label="Avis réception" (click)="chooseOffer(p, 'RECEPTIONNEUR')"></button> }
                 @if (canChoice('FINANCE')) { <button pButton type="button" class="p-button-text p-button-sm" label="Avis finance" (click)="chooseOffer(p, 'FINANCE')"></button> }
-                @if (canChoice('DG')) { <button pButton type="button" class="p-button-text p-button-sm" label="Choix DG" (click)="chooseOffer(p, 'DG')"></button> }
+                @if (canChoice('DG')) { <button pButton type="button" class="p-button-text p-button-sm" label="Choix DG" (click)="chooseOffer(p, 'DIRECTION')"></button> }
                 @if (canChoice('DG') && p.statut === 'RETENUE') { <button pButton type="button" class="p-button-text p-button-sm" label="Générer BC" (click)="genererBc(p.id)"></button> }
               </td>
             </tr>

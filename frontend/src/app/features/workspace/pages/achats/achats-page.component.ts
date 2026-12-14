@@ -147,6 +147,17 @@ export class AchatsPageComponent implements OnInit {
     const roles = this.session()?.roles ?? [];
     return roles.includes('ACHETEUR') || roles.includes('ADMIN');
   }
+  canServeStock(): boolean {
+    const roles = this.session()?.roles ?? [];
+    return roles.includes('ACHETEUR') || roles.includes('MAGASINIER') || roles.includes('ADMIN');
+  }
+  servirDepuisStock(): void {
+    if (!this.selected) return;
+    this.achat.servirDepuisStock(this.selected.id).subscribe({
+      next: () => { this.notifications.success('Demande servie', 'Les sorties de stock sont tracées et la demande est clôturée.'); this.detailVisible = false; this.loadDemandes(); },
+      error: (e) => this.notifications.error('Stock insuffisant ou demande invalide', e?.error?.message || 'La demande doit être approuvée et le stock disponible doit couvrir toutes les lignes.')
+    });
+  }
   canApproveSelected(): boolean {
     if (!this.selected || this.selected.demandeurId === this.session()?.userId) return false;
     return this.validationQueue.some((d) => d.id === this.selected!.id);

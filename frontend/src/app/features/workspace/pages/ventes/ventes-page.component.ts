@@ -39,7 +39,14 @@ export class VentesPageComponent implements OnInit {
     this.busy=true;
     this.http.post('/api/ventes/devis',{clientId:this.clientId,lignes:[{articleId:this.articleId,quantite:this.quantite,prixUnitaire:this.prixUnitaire}]},{withCredentials:true}).subscribe({next:()=>{this.busy=false;this.notifications.success('Devis créé','Le devis client est enregistré en brouillon.');this.load();},error:()=>this.busy=false});
   }
-  accepter(d: Record<string, any>): void { this.http.post(`/api/ventes/devis/${d['id']}/accepter`,{},{withCredentials:true}).subscribe({next:()=>{this.notifications.success('Commande réservée','La disponibilité a été vérifiée et le stock réservé.');this.load();}}); }
+  envoyerDevis(d: Record<string, any>): void {
+    this.http.post(`/api/ventes/devis/${d['id']}/statut`,{statut:'ENVOYE'},{withCredentials:true})
+      .subscribe({next:()=>{this.notifications.success('Devis envoyé','Le devis attend maintenant la décision du client.');this.load();}});
+  }
+  accepter(d: Record<string, any>): void {
+    this.http.post(`/api/ventes/devis/${d['id']}/accepter`,{},{withCredentials:true})
+      .subscribe({next:()=>{this.notifications.success('Commande réservée','Le devis accepté a créé la commande et la réservation atomiquement.');this.load();}});
+  }
   livrer(c: Record<string, any>): void {
     const lines=this.lignesCommandes.filter(l=>l['commande_client_id']===c['id'] && Number(l['quantite_reservee'])>Number(l['quantite_livree'])).map(l=>({ligneCommandeClientId:l['id'],quantite:Number(l['quantite_reservee'])-Number(l['quantite_livree'])}));
     if(!lines.length)return;

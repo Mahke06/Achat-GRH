@@ -52,4 +52,9 @@ public class DemandeAchatController {
             @PathVariable Integer id, @Valid @RequestBody DecisionDemandeAchatRequest request) {
         return achatService.decider(id, principal, request);
     }
+
+    @PostMapping("/demandes/{id}/servir-stock")
+    public java.util.Map<String, Object> servirDepuisStock(@AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable Integer id) {
+        return achatService.servirDepuisStock(id, principal);
+    }
 }

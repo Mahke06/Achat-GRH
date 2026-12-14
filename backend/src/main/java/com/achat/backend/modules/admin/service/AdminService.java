@@ -14,9 +14,9 @@ public class AdminService {
     private void requireAdmin(AuthUserPrincipal a){ if (a.getRoles().stream().noneMatch(r->r.equalsIgnoreCase("ADMIN"))) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Admin requis"); }
 
     public List<Map<String,Object>> users(){ return jdbc.queryForList("""
-        SELECT u.id,u.username,u.email,u.actif, COALESCE(string_agg(r.code,',' ORDER BY r.code),'') AS roles
+        SELECT u.id,u.username,u.email,NOT u.is_suspended AS actif, COALESCE(string_agg(r.code,',' ORDER BY r.code),'') AS roles
         FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id LEFT JOIN roles r ON r.id=ur.role_id
-        GROUP BY u.id,u.username,u.email,u.actif ORDER BY u.username"""); }
+        GROUP BY u.id,u.username,u.email,u.is_suspended ORDER BY u.username"""); }
     public List<Map<String,Object>> roles(){ return jdbc.queryForList("SELECT id,code,libelle FROM roles ORDER BY code"); }
     @Transactional
     public Map<String,Object> setUserRoles(AuthUserPrincipal actor, Integer userId, List<String> roleCodes){
@@ -34,6 +34,26 @@ public class AdminService {
     @Transactional
     public Map<String,Object> upsertParam(AuthUserPrincipal actor, String cle, String valeur){
         requireAdmin(actor);
+        Set<String> numericParams = Set.of("MIN_PROFORMAS", "TOLERANCE_PRIX_PCT", "TOLERANCE_QTE_PCT",
+                "SEUIL_COMPARAISON_PRIX_PCT", "SEUIL_COMPARAISON_LIVRAISON_JOURS", "SEUIL_COMPARAISON_PAIEMENT_JOURS");
+        Set<String> allowed = new HashSet<>(numericParams);
+        allowed.add("VALIDATION_DA_CUMULATIVE");
+        allowed.add("CHOIX_FOURNISSEUR_FINAL_ROLE");
+        if (!allowed.contains(cle)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paramètre métier inconnu.");
+        if (valeur == null || valeur.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valeur obligatoire.");
+        if (numericParams.contains(cle)) {
+            try {
+                java.math.BigDecimal value = new java.math.BigDecimal(valeur);
+                if (value.compareTo(java.math.BigDecimal.ZERO) < 0 || ("MIN_PROFORMAS".equals(cle) && value.intValueExact() < 3))
+                    throw new NumberFormatException();
+            } catch (NumberFormatException | ArithmeticException ex) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valeur numérique invalide pour " + cle + ".");
+            }
+        } else if ("VALIDATION_DA_CUMULATIVE".equals(cle) && !List.of("true", "false").contains(valeur.toLowerCase())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Utilisez true ou false.");
+        } else if ("CHOIX_FOURNISSEUR_FINAL_ROLE".equals(cle) && !"DIRECTION".equalsIgnoreCase(valeur)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le rôle final du circuit doit rester DIRECTION.");
+        }
         jdbc.update("""
             INSERT INTO parametres_systeme(cle,valeur,description) VALUES (?,?,COALESCE((SELECT description FROM parametres_systeme WHERE cle=?),''))
             ON CONFLICT (cle) DO UPDATE SET valeur=EXCLUDED.valeur, updated_at=NOW()""", cle, valeur, cle);
